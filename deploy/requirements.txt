@@ -1,0 +1,6 @@
+flask
+psycopg[binary,pool]
+python-dotenv
+pytest
+gunicorn
+ruff

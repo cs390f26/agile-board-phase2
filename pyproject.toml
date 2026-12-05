@@ -1,0 +1,9 @@
+[tool.ruff]
+line-length = 150
+src = ["src"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I"]
+
+[tool.ruff.format]
+quote-style = "double"

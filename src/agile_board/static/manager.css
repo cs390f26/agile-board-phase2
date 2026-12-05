@@ -1,0 +1,188 @@
+:root {
+    /* Two-color theme: ink blue + amber, plus tints of each */
+    --blue: #1b2f5b;
+    --blue-soft: #e8ecf5;
+    --blue-mid: #b9c3dc;
+    --amber: #f5b82e;
+    --amber-soft: #fdf1d3;
+    --white: #ffffff;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    background: var(--blue-soft);
+    color: var(--blue);
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+}
+
+/* ---------- Header ---------- */
+header {
+    background: var(--blue);
+    color: var(--white);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 16px 32px;
+    border-bottom: 4px solid var(--amber);
+}
+
+header h1 {
+    font-size: 1.25rem;
+    font-weight: 600;
+}
+
+header p {
+    font-size: 0.85rem;
+    color: var(--blue-mid);
+    margin-top: 2px;
+}
+
+.dashboard-btn {
+    background: var(--amber);
+    color: var(--blue);
+    font-weight: 600;
+    font-size: 0.9rem;
+    text-decoration: none;
+    padding: 10px 20px;
+    border-radius: 6px;
+    transition: background 0.15s;
+}
+
+.dashboard-btn:hover,
+.dashboard-btn:focus-visible {
+    background: var(--white);
+    outline: none;
+}
+
+/* ---------- Layout ---------- */
+main {
+    flex: 1;
+    display: grid;
+    grid-template-columns: 1.4fr 1fr;
+    gap: 24px;
+    padding: 28px 32px;
+    align-items: start;
+}
+
+.panel h2 {
+    font-size: 1rem;
+    font-weight: 600;
+    margin-bottom: 14px;
+}
+
+.roster-panel {
+    background: var(--white);
+    border: 1px solid var(--blue-mid);
+    border-top: 6px solid var(--blue);
+    border-radius: 6px;
+    padding: 20px;
+}
+
+.roster-row {
+    display: flex;
+    align-items: baseline;
+    gap: 16px;
+    padding: 14px 4px;
+    border-bottom: 1px solid var(--blue-mid);
+}
+
+.roster-row:last-child {
+    border-bottom: none;
+}
+
+.roster-name {
+    flex: 0 0 120px;
+    font-weight: 700;
+}
+
+.roster-tasks {
+    flex: 1;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.chip {
+    display: inline-block;
+    font-size: 0.8rem;
+    font-weight: 600;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: var(--blue-soft);
+    border: 1px solid var(--blue-mid);
+}
+
+.chip-inprogress {
+    background: var(--amber-soft);
+    border-color: var(--amber);
+}
+
+.chip-done {
+    opacity: 0.6;
+}
+
+.forms-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+}
+
+.form-card {
+    background: var(--white);
+    border: 1px solid var(--blue-mid);
+    border-radius: 6px;
+    padding: 18px;
+}
+
+.form-card form {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.form-card label {
+    font-size: 0.8rem;
+    font-weight: 600;
+    margin-top: 6px;
+}
+
+.form-card input,
+.form-card select {
+    font: inherit;
+    color: var(--blue);
+    background: var(--blue-soft);
+    border: 1px solid var(--blue-mid);
+    border-radius: 4px;
+    padding: 8px 10px;
+}
+
+.form-card button {
+    margin-top: 12px;
+    background: var(--amber);
+    color: var(--blue);
+    font-weight: 600;
+    font-size: 0.9rem;
+    border: none;
+    border-radius: 6px;
+    padding: 10px 16px;
+    cursor: pointer;
+    transition: background 0.15s;
+}
+
+.form-card button:hover,
+.form-card button:focus-visible {
+    background: var(--blue);
+    color: var(--white);
+    outline: none;
+}
+
+@media (max-width: 800px) {
+    main { grid-template-columns: 1fr; padding: 20px 16px; }
+    header { padding: 14px 16px; }
+    .roster-name { flex-basis: auto; }
+    .header-actions { flex-direction: column; align-items: stretch; gap: 8px; }
+}
