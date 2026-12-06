@@ -4,8 +4,8 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Manager</title>
-    <link rel="stylesheet" href="../static/common.css">
-    <link rel="stylesheet" href="../static/manager.css">
+    <link rel="stylesheet" href="common.css">
+    <link rel="stylesheet" href="manager.css">
 </head>
 <body>
 <header>
@@ -17,7 +17,7 @@
         <select id="engineer-nav" class="engineer-nav">
             <option value="" disabled selected>Engineers</option>
         </select>
-        <a class="dashboard-btn" href="/">Dashboard</a>
+        <a class="dashboard-btn" href="index.html">Dashboard</a>
     </div>
 </header>
 
@@ -62,6 +62,7 @@
     </section>
 </main>
 
+<script src="config.js"></script>
 <script>
     let people = [];
     let tasks = [];
@@ -70,7 +71,7 @@
 
 
     async function fetchSummary() {
-        const res = await fetch("/api/summary_json");
+        const res = await fetch(API_BASE + "/api/summary_json");
         if (!res.ok) throw new Error(`Failed to load summary: ${res.status}`);
         const summary = await res.json();
 
@@ -94,7 +95,7 @@
     }
 
     async function postCreateTask(title) {
-        const res = await fetch("/api/task/", {
+        const res = await fetch(API_BASE + "/api/task/", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ title })
@@ -104,7 +105,7 @@
     }
 
     async function postAssignTask(taskId, personId) {
-        const res = await fetch(`/api/task/${encodeURIComponent(taskId)}/assign`, {
+        const res = await fetch(`${API_BASE}/api/task/${encodeURIComponent(taskId)}/assign`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ person_id: personId })
@@ -114,7 +115,7 @@
     }
 
     async function postCreatePerson(name) {
-        const res = await fetch("/api/people", {
+        const res = await fetch(API_BASE + "/api/people", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ name })
@@ -216,7 +217,7 @@
 
     document.getElementById("engineer-nav").addEventListener("change", e => {
         const personId = e.target.value;
-        if (personId) window.location.href = "/engineer/" + encodeURIComponent(personId);
+        if (personId) window.location.href = "engineer.html?id=" + encodeURIComponent(personId);
     });
 
     // Create task -- stands in for POST /api/task

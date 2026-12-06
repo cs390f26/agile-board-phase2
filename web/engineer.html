@@ -4,16 +4,16 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Engineer Dashboard</title>
-    <link rel="stylesheet" href="../static/common.css">
-    <link rel="stylesheet" href="../static/engineer.css">
+    <link rel="stylesheet" href="common.css">
+    <link rel="stylesheet" href="engineer.css">
 </head>
 <body>
 <header>
     <div>
-        <h1>{{ name }}'s tasks</h1>
+        <h1 id="page-title">Tasks</h1>
         <p>Drag a ticket to a new lane to update its status</p>
     </div>
-    <a class="dashboard-btn" href="/">Dashboard</a>
+    <a class="dashboard-btn" href="index.html">Dashboard</a>
 </header>
 
 <main>
@@ -44,13 +44,30 @@
     </div>
 </main>
 
+<script src="config.js"></script>
 <script>
-    const currentPersonId = "{{ person_id }}";
+    // The page is a static file now, so the person id comes from the URL: engineer.html?id=3
+    const currentPersonId = new URLSearchParams(window.location.search).get("id");
     let tasks = [];
     const zones = document.querySelectorAll(".dropzone");
 
+    // Flask used to fill in the name on the server. Now we look it up in the summary the API already returns.
+    async function showEngineerName() {
+        const res = await fetch(API_BASE + "/api/summary_json");
+        if (!res.ok) throw new Error(`Failed to fetch summary: ${res.status}`);
+        const people = await res.json();
+        const person = people.find(p => String(p.personId) === String(currentPersonId));
+        if (!person) {
+            document.getElementById("page-title").textContent = "Engineer not found";
+            return false;
+        }
+        document.getElementById("page-title").textContent = `${person.name}'s tasks`;
+        document.title = `${person.name} | Engineer Dashboard`;
+        return true;
+    }
+
     async function fetchEngineerTasks() {
-        const res = await fetch(`/api/people/${encodeURIComponent(currentPersonId)}/tasks`);
+        const res = await fetch(`${API_BASE}/api/people/${encodeURIComponent(currentPersonId)}/tasks`);
         if (!res.ok) throw new Error(`Failed to fetch tasks: ${res.status}`);
         const data = await res.json();
         tasks = Array.isArray(data) ? data : (data.tasks || []);
@@ -58,7 +75,7 @@
     }
 
     async function postTaskInProgress(taskId) {
-        const res = await fetch(`/api/task/${encodeURIComponent(taskId)}/${encodeURIComponent(currentPersonId)}/inprogress`, {
+        const res = await fetch(`${API_BASE}/api/task/${encodeURIComponent(taskId)}/${encodeURIComponent(currentPersonId)}/inprogress`, {
             method: "POST",
             headers: { "Content-Type": "application/json" }
         });
@@ -67,7 +84,7 @@
     }
 
     async function postTaskDone(taskId) {
-        const res = await fetch(`/api/task/${encodeURIComponent(taskId)}/${encodeURIComponent(currentPersonId)}/done`, {
+        const res = await fetch(`${API_BASE}/api/task/${encodeURIComponent(taskId)}/${encodeURIComponent(currentPersonId)}/done`, {
             method: "POST",
             headers: { "Content-Type": "application/json" }
         });
@@ -163,6 +180,7 @@
     async function init() {
         setupDragAndDrop();
         try {
+            if (!(await showEngineerName())) return;
             await fetchEngineerTasks();
             tasks.forEach(task => {
                 const lane = document.getElementById(task.status);
