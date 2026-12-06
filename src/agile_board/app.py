@@ -2,8 +2,9 @@ import atexit
 import os
 
 from dotenv import load_dotenv
-from flask import Flask, abort, current_app, render_template, request
+from flask import Flask, current_app, request
 from flask import g as req_cache
+from flask_cors import CORS
 from psycopg_pool import ConnectionPool
 
 from agile_board import db
@@ -24,6 +25,8 @@ def close_db(exc=None):
 
 def create_app():
     app = Flask(__name__)
+    # The pages come from a different origin (S3, or a local static server), so allow them to call the API
+    CORS(app)
     load_dotenv()
 
     DB_URL = os.getenv("DB_URL")
@@ -37,22 +40,6 @@ def create_app():
 
     app.teardown_appcontext(close_db)
     atexit.register(app.pool.close)
-
-    @app.route("/")
-    def index_page():
-        return render_template("index.html")
-
-    @app.route("/manager")
-    def manager_view():
-        return render_template("manager.html")
-
-    @app.route("/engineer/<int:person_id>")
-    def engineer_view(person_id):
-        try:
-            person = AgileBoard(get_db()).get_person(person_id)
-        except NotFoundError:
-            abort(404)
-        return render_template("engineer.html", person_id=person_id, name=person["name"])
 
     @app.route("/api/summary_json", methods=(["GET"]))
     def whole_summary():

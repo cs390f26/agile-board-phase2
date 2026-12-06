@@ -3,30 +3,6 @@ from unittest.mock import patch
 from agile_board.agile_board import InvalidInputError, NotFoundError
 
 
-def test_index_page_returns_200(client):
-    response = client.get("/")
-    assert response.status_code == 200
-
-
-def test_manager_page_returns_200(client):
-    response = client.get("/manager")
-    assert response.status_code == 200
-
-
-def test_engineer_page_shows_name(client):
-    with patch("agile_board.app.AgileBoard") as mock_board_cls:
-        mock_board_cls.return_value.get_person.return_value = {"personId": 1, "name": "Liam"}
-        response = client.get("/engineer/1")
-
-    assert response.status_code == 200
-    assert "Liam's tasks" in response.get_data(as_text=True)
-
-
-def test_index_page_has_manager_button(client):
-    response = client.get("/")
-    assert b'href="manager"' in response.data
-
-
 def test_summary_json_uses_agile_board(client):
     fake_summary = [{"personId": 1, "name": "Liam", "tasks": []}]
     with patch("agile_board.app.AgileBoard") as mock_board:
