@@ -14,5 +14,5 @@ jobs:
           user: ec2-user
           key: ${{ secrets.LABSUSERPEM }}
           script: |
-            cd /agile-board-monolith
+            cd /agile-board-phase2
             scripts/redeploy.sh

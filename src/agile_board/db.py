@@ -15,6 +15,9 @@ def _fetch_all(conn: Connection, sql: str, params: tuple = ()):
 
 def init_db(conn: Connection) -> bool:
     with conn.transaction():
+        # Several API instances can start at once. This lock makes them create the tables one at a time.
+        # It is released automatically when the transaction ends.
+        conn.execute("SELECT pg_advisory_xact_lock(390)")
         conn.execute("""
             CREATE TABLE IF NOT EXISTS person (
                 person_id INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,

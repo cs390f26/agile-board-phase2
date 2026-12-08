@@ -1,10 +1,13 @@
 import atexit
+import json
 import os
 
+import boto3
 from dotenv import load_dotenv
 from flask import Flask, current_app, request
 from flask import g as req_cache
 from flask_cors import CORS
+from psycopg.conninfo import make_conninfo
 from psycopg_pool import ConnectionPool
 
 from agile_board import db
@@ -23,15 +26,33 @@ def close_db(exc=None):
         current_app.pool.putconn(conn)
 
 
+def get_db_url():
+    # Production sets DB_SECRET_ID: the username and password are loaded from Secrets Manager, never written to disk.
+    # Local development sets DB_URL in .env instead.
+    secret_id = os.getenv("DB_SECRET_ID")
+    if not secret_id:
+        return os.getenv("DB_URL")
+
+    client = boto3.client("secretsmanager", region_name=os.getenv("AWS_REGION", "us-east-1"))
+    secret = json.loads(client.get_secret_value(SecretId=secret_id)["SecretString"])
+    return make_conninfo(
+        host=os.getenv("DB_HOST"),
+        port=os.getenv("DB_PORT", "5432"),
+        dbname=os.getenv("DB_NAME"),
+        user=secret["username"],
+        password=secret["password"],
+    )
+
+
 def create_app():
     app = Flask(__name__)
     # The pages come from a different origin (S3, or a local static server), so allow them to call the API
     CORS(app)
     load_dotenv()
 
-    DB_URL = os.getenv("DB_URL")
+    DB_URL = get_db_url()
     if not DB_URL:
-        raise RuntimeError("Environment Error: DB_URL env var not set")
+        raise RuntimeError("Environment Error: set DB_URL, or DB_SECRET_ID for production")
 
     app.pool = ConnectionPool(conninfo=DB_URL, open=True)
 

@@ -1,6 +1,8 @@
+import os
 from unittest.mock import patch
 
 from agile_board.agile_board import InvalidInputError, NotFoundError
+from agile_board.app import get_db_url
 
 
 def test_summary_json_uses_agile_board(client):
@@ -90,3 +92,22 @@ def test_create_person_missing_name_returns_400(client):
         response = client.post("/api/people", json={})
 
     assert response.status_code == 400
+
+
+def test_get_db_url_uses_env_locally():
+    with patch.dict(os.environ, {"DB_URL": "postgresql://localhost/agile_board"}, clear=True):
+        assert get_db_url() == "postgresql://localhost/agile_board"
+
+
+def test_get_db_url_reads_secret_in_production():
+    env = {"DB_SECRET_ID": "my-secret", "DB_HOST": "db.example.com", "DB_NAME": "agile_board"}
+    secret = {"SecretString": '{"username": "app_user", "password": "p@ss word"}'}
+    with patch.dict(os.environ, env, clear=True), patch("agile_board.app.boto3.client") as mock_client:
+        mock_client.return_value.get_secret_value.return_value = secret
+        url = get_db_url()
+
+    mock_client.return_value.get_secret_value.assert_called_once_with(SecretId="my-secret")
+    assert "host=db.example.com" in url
+    assert "dbname=agile_board" in url
+    assert "user=app_user" in url
+    assert "password='p@ss word'" in url

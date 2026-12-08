@@ -1,5 +1,6 @@
 flask
 flask-cors
+boto3
 psycopg[binary,pool]
 python-dotenv
 pytest
