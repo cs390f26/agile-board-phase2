@@ -1,6 +1,8 @@
 import os
 from unittest.mock import patch
 
+import psycopg
+
 from agile_board.agile_board import InvalidInputError, NotFoundError
 from agile_board.app import get_db_url
 
@@ -111,3 +113,18 @@ def test_get_db_url_reads_secret_in_production():
     assert "dbname=agile_board" in url
     assert "user=app_user" in url
     assert "password='p@ss word'" in url
+
+
+def test_health_ok(client):
+    response = client.get("/health")
+
+    assert response.status_code == 200
+    assert response.get_json() == {"status": "ok"}
+
+
+def test_health_unavailable_when_database_down(client):
+    client.application.pool.connection.side_effect = psycopg.OperationalError("connection refused")
+    response = client.get("/health")
+
+    assert response.status_code == 503
+    assert response.get_json() == {"status": "unavailable"}

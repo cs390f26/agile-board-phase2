@@ -3,6 +3,7 @@ import json
 import os
 
 import boto3
+import psycopg
 from dotenv import load_dotenv
 from flask import Flask, current_app, request
 from flask import g as req_cache
@@ -61,6 +62,17 @@ def create_app():
 
     app.teardown_appcontext(close_db)
     atexit.register(app.pool.close)
+
+    # The load balancer and Auto Scaling call this. 200 means this instance can reach the database.
+    # 503 means it cannot, so the load balancer stops sending it traffic and Auto Scaling replaces it.
+    @app.route("/health", methods=(["GET"]))
+    def health():
+        try:
+            with current_app.pool.connection(timeout=3) as conn:
+                conn.execute("SELECT 1")
+        except psycopg.Error:
+            return {"status": "unavailable"}, 503
+        return {"status": "ok"}, 200
 
     @app.route("/api/summary_json", methods=(["GET"]))
     def whole_summary():
