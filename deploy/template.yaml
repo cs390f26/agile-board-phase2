@@ -1,0 +1,114 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Agile Board API, Load Balancer, Auto Scaling, and RDS Stack
+
+Parameters:
+  Stage:
+    Type: String
+    Default: dev
+    AllowedValues:
+      - dev
+      - prod
+
+  RepoUrl:
+    Type: String
+    Default: https://github.com/cs390f26/agile-board-phase2.git
+    Description: Git repository URL for the Agile Board application
+
+  LatestAmiId:
+    Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
+    Default: /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64
+
+Resources:
+  # Attach this to the Application Load Balancer
+  LoadBalancerSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: !Sub agile-board-${Stage}-alb-sg
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 80
+          ToPort: 80
+          CidrIp: 0.0.0.0/0
+
+  # Attach this to the EC2 Launch Template
+  InstanceSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: !Sub agile-board-${Stage}-instance-sg
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 80
+          ToPort: 80
+          SourceSecurityGroupId: !Ref LoadBalancerSecurityGroup
+
+  # Attached to RDS (only accepts Postgres traffic from the EC2 instances)
+  DBSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: !Sub agile-board-${Stage}-db-sg
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 5432
+          ToPort: 5432
+          SourceSecurityGroupId: !Ref InstanceSecurityGroup
+
+  DBInstance:
+    Type: AWS::RDS::DBInstance
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      DBInstanceIdentifier: !Sub agile-board-${Stage}-db
+      Engine: postgres
+      DBInstanceClass: db.t3.micro
+      AllocatedStorage: 20
+      DBName: agile_board
+      MasterUsername: dbadmin
+      ManageMasterUserPassword: true
+      BackupRetentionPeriod: 0
+      PubliclyAccessible: false
+      VPCSecurityGroups:
+        - !Ref DBSecurityGroup
+
+  AppLaunchTemplate:
+    Type: AWS::EC2::LaunchTemplate
+    Properties:
+      LaunchTemplateData:
+        ImageId: !Ref LatestAmiId
+        InstanceType: t3.micro
+        IamInstanceProfile:
+          Name: LabInstanceProfile
+        SecurityGroupIds:
+          - !Ref InstanceSecurityGroup
+        UserData:
+          Fn::Base64: !Sub |
+            #!/bin/bash
+            set -euo pipefail
+
+            APP_DIR=/agile-board
+
+            dnf install -y git python3.11 python3.11-pip
+
+            git clone ${RepoUrl} $APP_DIR
+            cd $APP_DIR
+            python3.11 -m venv .venv
+            .venv/bin/pip install -r deploy/requirements.txt
+
+            cat <<EOF > .env
+            DB_HOST=${DBInstance.Endpoint.Address}
+            DB_SECRET_ID=${DBInstance.MasterUserSecret.SecretArn}
+            DB_NAME=agile_board
+            AWS_DEFAULT_REGION=${AWS::Region}
+            EOF
+
+            cp deploy/agile_board.service /etc/systemd/system/agile_board.service
+            systemctl daemon-reload
+            systemctl enable --now agile_board.service
+  
+Outputs:
+  DBEndpoint:
+    Description: RDS PostgreSQL endpoint address
+    Value: !GetAtt DBInstance.Endpoint.Address
+
+  DBSecretArn:
+    Description: Secrets Manager ARN for RDS master credentials
+    Value: !GetAtt DBInstance.MasterUserSecret.SecretArn

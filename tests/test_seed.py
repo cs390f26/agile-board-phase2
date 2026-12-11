@@ -2,7 +2,7 @@ from pathlib import Path
 
 from agile_board import db
 
-SEED_SQL = (Path(__file__).parent.parent / "scripts" / "seed.sql").read_text()
+SEED_SQL = (Path(__file__).parent.parent / "scripts" / "local" / "seed.sql").read_text()
 
 
 def test_seed_populates_people_and_tasks(db_conn):

@@ -1,11 +1,11 @@
 [Unit]
 Description=Agile Board Web Application
-After=network.target postgresql.service
+After=network.target
 
 [Service]
-WorkingDirectory=/agile-board-monolith
-EnvironmentFile=/agile-board-monolith/.env
-ExecStart=/agile-board-monolith/.venv/bin/gunicorn 'agile_board.app:create_app()' --chdir /agile-board-monolith/src --bind 0.0.0.0:80 --workers 2
+WorkingDirectory=/agile-board
+EnvironmentFile=/agile-board/.env
+ExecStart=/agile-board/.venv/bin/gunicorn 'agile_board.app:create_app()' --chdir /agile-board/src --bind 0.0.0.0:80 --workers 2
 Restart=always
 RestartSec=3
 
