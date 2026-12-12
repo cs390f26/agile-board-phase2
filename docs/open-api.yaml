@@ -1,74 +1,51 @@
 openapi: 3.0.3
 info:
-  title: Project Tracker API
+  title: Agile Board API
   description: >
-    Trello style project tracking system. Documents the three server
-    rendered pages in app.py, plus the JSON API. Each page uses its own set
-    of API endpoints:
-  version: 0.1.0
+    Trello style project tracking system. Flask serves only this JSON API.
+    The pages (index.html, manager.html, engineer.html) are static files
+    served from an S3 bucket, or from a local static server in development,
+    and call these endpoints at API_BASE, set in ui/config.js. Errors return
+    a JSON body of the form {"error": "message"}.
+  version: 0.2.0
+
+servers:
+  - url: http://localhost:8000
+    description: Local development (FLASK_PORT in .env)
+  - url: http://{loadBalancer}
+    description: AWS, the LoadBalancerDNSName output of the API stack
+    variables:
+      loadBalancer:
+        default: agile-board-load-balancer.us-east-1.elb.amazonaws.com
 
 paths:
-  /:
+  /health:
     get:
-      operationId: getIndexPage
-      summary: Dashboard page
+      operationId: getHealth
+      summary: Health check
       description: >
-        Renders the overall progress dashboard: every engineer, their
-        assigned tasks, and each task's status.
+        Used by the load balancer and Auto Scaling. Runs SELECT 1 against the
+        database. Returns 503 when the instance can't reach the database, so
+        the load balancer stops sending it traffic and Auto Scaling replaces it.
       tags:
-        - Pages
+        - Health
       responses:
         '200':
-          description: HTML dashboard page
+          description: The instance can reach the database
           content:
-            text/html:
+            application/json:
               schema:
-                type: string
-
-  /manager:
-    get:
-      operationId: getManagerView
-      summary: Manager page
-      description: >
-        Renders the manager page: create a task, assign a task to an
-        engineer, view the engineer roster, and add a new engineer.
-      tags:
-        - Pages
-      responses:
-        '200':
-          description: HTML manager page
+                $ref: '#/components/schemas/Health'
+              example:
+                status: ok
+        '503':
+          description: The instance can't reach the database
           content:
-            text/html:
+            application/json:
               schema:
-                type: string
-
-  /engineer/{name}:
-    get:
-      operationId: getEngineerView
-      summary: Engineer page
-      description: >
-        Renders one engineer's assigned tasks, grouped by status. Tasks are
-        loaded server-side when the page renders; only moving a task between
-        statuses goes through the API.
-      tags:
-        - Pages
-      parameters:
-        - name: person_id
-          in: path
-          required: true
-          description: The engineer's id, as it appears in the URL (e.g., "1").
-          schema:
-            type: integer
-          example: 1
-      responses:
-        '200':
-          description: HTML engineer page, rendered for the given engineer
-          content:
-            text/html:
-              schema:
-                type: string
-        '404':
-          description: No engineer found with the given name
+                $ref: '#/components/schemas/Health'
+              example:
+                status: unavailable
 
   # ---------- Dashboard API ----------
 
@@ -77,8 +54,9 @@ paths:
       operationId: getSummary
       summary: Get overall progress summary
       description: >
-        Used only by the dashboard page. Returns every person with their
-        assigned tasks and each task's current status.
+        Used by the dashboard, manager and engineer pages. Returns every
+        person with their tasks. Unassigned tasks are grouped in a last entry
+        whose personId and name are null.
       tags:
         - Dashboard
       responses:
@@ -93,24 +71,18 @@ paths:
 
   # ---------- Engineer API ----------
 
-  /api/people/<person_Id>/tasks:
+  /api/people/{personId}/tasks:
     get:
       operationId: getPersonTasks
-      summary: Fetch all tasks of a given person's ID
-      description: Used only by the engineer page. Allows the engineer view to display all tasks of a specific person.
+      summary: Get one engineer's tasks
+      description: Used by the engineer page to list the tasks assigned to one person.
       tags:
         - Engineer
       parameters:
-        - name: person_Id
-          in: path
-          required: true
-          description: The unique identifier of the person
-          schema:
-            type: integer
-          example: 1
+        - $ref: '#/components/parameters/PersonId'
       responses:
         '200':
-          description: List of tasks assigned to the engineer
+          description: Tasks assigned to the engineer
           content:
             application/json:
               schema:
@@ -118,22 +90,20 @@ paths:
                 items:
                   $ref: '#/components/schemas/Task'
         '404':
-          description: Person not found
+          $ref: '#/components/responses/NotFound'
 
-
-  /api/task/{taskId}/inprogress:
+  /api/task/{taskId}/{personId}/inprogress:
     post:
       operationId: moveTaskToInProgress
       summary: Move a task to In Progress
-      description: Used only by the engineer page. Moves a task from Backlog to In Progress.
+      description: >
+        Used by the engineer page. personId is the engineer whose page made
+        the request; the server only uses taskId.
       tags:
         - Engineer
       parameters:
-        - name: taskId
-          in: path
-          required: true
-          schema:
-            type: string
+        - $ref: '#/components/parameters/TaskId'
+        - $ref: '#/components/parameters/PersonId'
       responses:
         '200':
           description: Task moved to In Progress
@@ -142,21 +112,20 @@ paths:
               schema:
                 $ref: '#/components/schemas/Task'
         '404':
-          description: Task not found
+          $ref: '#/components/responses/NotFound'
 
-  /api/task/{taskId}/done:
+  /api/task/{taskId}/{personId}/done:
     post:
       operationId: moveTaskToDone
       summary: Move a task to Done
-      description: Used only by the engineer page. Moves a task to Done.
+      description: >
+        Used by the engineer page. personId is the engineer whose page made
+        the request; the server only uses taskId.
       tags:
         - Engineer
       parameters:
-        - name: taskId
-          in: path
-          required: true
-          schema:
-            type: string
+        - $ref: '#/components/parameters/TaskId'
+        - $ref: '#/components/parameters/PersonId'
       responses:
         '200':
           description: Task moved to Done
@@ -165,15 +134,15 @@ paths:
               schema:
                 $ref: '#/components/schemas/Task'
         '404':
-          description: Task not found
+          $ref: '#/components/responses/NotFound'
 
   # ---------- Manager API ----------
 
-  /api/task:
+  /api/task/:
     post:
       operationId: createTask
       summary: Create a task
-      description: Used only by the manager page. Creates a new, unassigned task.
+      description: Used by the manager page. Creates a new, unassigned task in the backlog.
       tags:
         - Manager
       requestBody:
@@ -190,21 +159,17 @@ paths:
               schema:
                 $ref: '#/components/schemas/Task'
         '400':
-          description: Invalid request body
+          $ref: '#/components/responses/BadRequest'
 
   /api/task/{taskId}/assign:
     post:
       operationId: assignTask
       summary: Assign a task to an engineer
-      description: Used only by the manager page.
+      description: Used by the manager page.
       tags:
         - Manager
       parameters:
-        - name: taskId
-          in: path
-          required: true
-          schema:
-            type: string
+        - $ref: '#/components/parameters/TaskId'
       requestBody:
         required: true
         content:
@@ -212,11 +177,11 @@ paths:
             schema:
               type: object
               properties:
-                personId:
-                  type: string
-                  example: jamell
+                person_id:
+                  type: integer
+                  example: 1
               required:
-                - personId
+                - person_id
       responses:
         '200':
           description: Task assigned
@@ -224,40 +189,18 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Task'
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '404':
-          description: Task or person not found
+          $ref: '#/components/responses/NotFound'
 
   /api/people:
-    get:
-      operationId: getPeople
-      summary: List engineers
-      description: Used only by the manager page, to populate the roster and the assign-to dropdown.
-      tags:
-        - Manager
-      responses:
-        '200':
-          description: List of people
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/Person'
-
-  /api/people/{peopleId}:
     post:
       operationId: createPerson
       summary: Add an engineer
-      description: Used only by the manager page. peopleId is chosen by the manager, not auto-generated.
+      description: Used by the manager page. The database generates the new person's id.
       tags:
         - Manager
-      parameters:
-        - name: peopleId
-          in: path
-          required: true
-          schema:
-            type: string
-          example: jamell
       requestBody:
         required: true
         content:
@@ -278,9 +221,45 @@ paths:
               schema:
                 $ref: '#/components/schemas/Person'
         '400':
-          description: Invalid request body, or peopleId already exists
-          
+          description: Name is missing, or a person with that name already exists
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
 components:
+  parameters:
+    TaskId:
+      name: taskId
+      in: path
+      required: true
+      description: The task's id
+      schema:
+        type: integer
+      example: 12
+    PersonId:
+      name: personId
+      in: path
+      required: true
+      description: The person's id, as it appears in engineer.html?id=1
+      schema:
+        type: integer
+      example: 1
+
+  responses:
+    BadRequest:
+      description: Invalid request body
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    NotFound:
+      description: Task or person not found
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+
   schemas:
     Task:
       type: object
@@ -309,5 +288,64 @@ components:
         personId:
           type: integer
           nullable: true
-          description: ID of the assigned person
+          description: ID of the assigned person, or null if unassigned
           example: 1
+
+    NewTask:
+      type: object
+      required:
+        - title
+      properties:
+        title:
+          type: string
+          example: "Fix bug in login flow"
+
+    Person:
+      type: object
+      required:
+        - personId
+        - name
+      properties:
+        personId:
+          type: integer
+          example: 1
+        name:
+          type: string
+          example: Jamell
+
+    PersonSummary:
+      type: object
+      required:
+        - personId
+        - name
+        - tasks
+      properties:
+        personId:
+          type: integer
+          nullable: true
+          description: Null for the entry that holds unassigned tasks
+          example: 1
+        name:
+          type: string
+          nullable: true
+          example: Jamell
+        tasks:
+          type: array
+          items:
+            $ref: '#/components/schemas/Task'
+
+    Health:
+      type: object
+      properties:
+        status:
+          type: string
+          enum:
+            - ok
+            - unavailable
+
+    Error:
+      type: object
+      properties:
+        error:
+          type: string
+          example: "task 99 not found"

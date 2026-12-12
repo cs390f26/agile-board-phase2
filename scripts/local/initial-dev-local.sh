@@ -4,6 +4,7 @@ source .env
 brew services start $LOCAL_PG
 
 python3 -m venv .venv
+source .venv/bin/activate
 .venv/bin/pip install -r deploy/requirements.txt
 
 psql postgres -c "DROP DATABASE IF EXISTS $DB_NAME;"

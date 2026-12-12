@@ -13,7 +13,6 @@ if [ -z "$DNS" ] || [ "$DNS" = "None" ]; then
   echo "No LoadBalancerDNSName output on stack $STACK. Is the API stack up?"; exit 1
 fi
 
-
 aws s3 sync ui/ s3://$BUCKET --region $REGION --delete --exclude config.js
 
 echo "const API_BASE = \"http://$DNS\";" | \

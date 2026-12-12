@@ -19,11 +19,103 @@ Parameters:
     Default: /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64
 
 Resources:
+  # The stack's own network. Deleting the stack deletes all of it.
+  VPC:
+    Type: AWS::EC2::VPC
+    Properties:
+      CidrBlock: 10.0.0.0/16
+      Tags:
+        - Key: Name
+          Value: !Sub agile-board-${Stage}-vpc
+          #!Sub means substitute and it replaces ${Stage} with the parameter value
+
+  # Lets the public subnets reach the internet and be reached from it. Creates a gateway. 
+  InternetGateway:
+    Type: AWS::EC2::InternetGateway
+
+  # Connects internet gateway to the VPC. The public subnets route table points to this gateway.
+  GatewayAttachment:
+    Type: AWS::EC2::VPCGatewayAttachment
+    Properties:
+      VpcId: !Ref VPC
+      InternetGatewayId: !Ref InternetGateway
+      # !Ref means reference and it replaces the value with the resource's ID, Means give me the value of this thing
+
+  # Public subnets for the load balancer and the API instances.
+  # The load balancer has two subnets in two Availability Zones.
+  PublicSubnetA:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref VPC
+      CidrBlock: 10.0.1.0/24
+      AvailabilityZone: us-east-1a
+      MapPublicIpOnLaunch: true
+
+  PublicSubnetB:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref VPC
+      CidrBlock: 10.0.2.0/24
+      AvailabilityZone: us-east-1b
+      MapPublicIpOnLaunch: true
+
+  # Route table for the public subnets so internet traffic goes through the internet gateway
+  PublicRouteTable:
+    Type: AWS::EC2::RouteTable
+    Properties:
+      VpcId: !Ref VPC
+
+  PublicRoute:
+    Type: AWS::EC2::Route
+    DependsOn: GatewayAttachment
+    Properties:
+      RouteTableId: !Ref PublicRouteTable
+      DestinationCidrBlock: 0.0.0.0/0
+      GatewayId: !Ref InternetGateway
+
+  PublicSubnetARouteTable:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      SubnetId: !Ref PublicSubnetA
+      RouteTableId: !Ref PublicRouteTable
+
+  PublicSubnetBRouteTable:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      SubnetId: !Ref PublicSubnetB
+      RouteTableId: !Ref PublicRouteTable
+
+  # Private subnets for only the database. 
+  # No internet route, so nothing outside the vpc can reach them.
+  PrivateSubnetA:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref VPC
+      CidrBlock: 10.0.11.0/24
+      AvailabilityZone: us-east-1a
+
+  PrivateSubnetB:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref VPC
+      CidrBlock: 10.0.12.0/24
+      AvailabilityZone: us-east-1b
+
+  # Tells rds to place the database in the private subnets and rds requires two availability zones
+  DBSubnetGroup:
+    Type: AWS::RDS::DBSubnetGroup
+    Properties:
+      DBSubnetGroupDescription: !Sub agile-board-${Stage} private subnets for RDS
+      SubnetIds:
+        - !Ref PrivateSubnetA
+        - !Ref PrivateSubnetB
+
   # Attach this to the Application Load Balancer
   LoadBalancerSecurityGroup:
     Type: AWS::EC2::SecurityGroup
     Properties:
       GroupDescription: !Sub agile-board-${Stage}-alb-sg
+      VpcId: !Ref VPC
       SecurityGroupIngress:
         - IpProtocol: tcp
           FromPort: 80
@@ -35,6 +127,7 @@ Resources:
     Type: AWS::EC2::SecurityGroup
     Properties:
       GroupDescription: !Sub agile-board-${Stage}-instance-sg
+      VpcId: !Ref VPC
       SecurityGroupIngress:
         - IpProtocol: tcp
           FromPort: 80
@@ -46,6 +139,7 @@ Resources:
     Type: AWS::EC2::SecurityGroup
     Properties:
       GroupDescription: !Sub agile-board-${Stage}-db-sg
+      VpcId: !Ref VPC
       SecurityGroupIngress:
         - IpProtocol: tcp
           FromPort: 5432
@@ -66,6 +160,7 @@ Resources:
       ManageMasterUserPassword: true
       BackupRetentionPeriod: 0
       PubliclyAccessible: false
+      DBSubnetGroupName: !Ref DBSubnetGroup
       VPCSecurityGroups:
         - !Ref DBSecurityGroup
 
@@ -103,8 +198,98 @@ Resources:
             cp deploy/agile_board.service /etc/systemd/system/agile_board.service
             systemctl daemon-reload
             systemctl enable --now agile_board.service
+
+  # The load balancer sends requests to the instances in this group.
+  AppTargetGroup:
+    Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    Properties:
+      VpcId: !Ref VPC
+      Protocol: HTTP
+      Port: 80
+      TargetType: instance
+      HealthCheckPath: /health
+      HealthCheckIntervalSeconds: 15
+      HealthyThresholdCount: 2
+      UnhealthyThresholdCount: 3
+      TargetGroupAttributes:
+        # On scale in, gives requests 30s to finish before the instance is removed
+        - Key: deregistration_delay.timeout_seconds
+          Value: '30'
+
+  # Public entry point for the API. The website's config.js points at its DNS name. Attaches the internet gateway.
+  AppLoadBalancer:
+    Type: AWS::ElasticLoadBalancingV2::LoadBalancer
+    DependsOn: GatewayAttachment
+    Properties:
+      Scheme: internet-facing
+      Subnets:
+        - !Ref PublicSubnetA
+        - !Ref PublicSubnetB
+      SecurityGroups:
+        - !Ref LoadBalancerSecurityGroup
+
+  # Accepts HTTP on port 80 and forwards every request to the target group
+  HttpListener:
+    Type: AWS::ElasticLoadBalancingV2::Listener
+    Properties:
+      LoadBalancerArn: !Ref AppLoadBalancer
+      Port: 80
+      Protocol: HTTP
+      DefaultActions:
+        - Type: forward
+          TargetGroupArn: !Ref AppTargetGroup
+
+  # Runs 1 to 3 API instances from the launch template and registers them with the target group.
+  # HealthCheckType ELB: an instance that fails /health is terminated and replaced.
+  # The grace period gives userdata time to install packages and start gunicorn first.
+  # DependsOn: instances only launch once the public subnets have their internet route.
+  AppAutoScalingGroup:
+    Type: AWS::AutoScaling::AutoScalingGroup
+    DependsOn:
+      - HttpListener
+      - PublicRoute
+      - PublicSubnetARouteTable
+      - PublicSubnetBRouteTable
+    Properties:
+      MinSize: '1'
+      MaxSize: '3'
+      DesiredCapacity: '1'
+      VPCZoneIdentifier:
+        - !Ref PublicSubnetA
+        - !Ref PublicSubnetB
+      LaunchTemplate:
+        LaunchTemplateId: !Ref AppLaunchTemplate
+        Version: !GetAtt AppLaunchTemplate.LatestVersionNumber
+      TargetGroupARNs:
+        - !Ref AppTargetGroup
+      HealthCheckType: ELB
+      HealthCheckGracePeriod: 300
+      # Group metrics feed the capacity graphs on the ASG's Monitoring tab
+      MetricsCollection:
+        - Granularity: 1Minute
+      Tags:
+        - Key: Name
+          Value: !Sub agile-board-${Stage}-api
+          PropagateAtLaunch: true
+
+  # Target tracking keeps average CPU across the group near 50%.
+  # AWS creates the CloudWatch alarms: above target adds an instance (up to 3), below removes one (down to 1).
+  CpuScalingPolicy:
+    Type: AWS::AutoScaling::ScalingPolicy
+    Properties:
+      AutoScalingGroupName: !Ref AppAutoScalingGroup
+      PolicyType: TargetTrackingScaling
+      TargetTrackingConfiguration:
+        PredefinedMetricSpecification:
+          PredefinedMetricType: ASGAverageCPUUtilization
+        TargetValue: 50
   
 Outputs:
+  LoadBalancerDNSName:
+    Description: DNS name of the load balancer; the API is at http://<this value>
+    Value: !GetAtt AppLoadBalancer.DNSName
+    # !GetAtt means get attribute and gets dns name of the load balancer
+
   DBEndpoint:
     Description: RDS PostgreSQL endpoint address
     Value: !GetAtt DBInstance.Endpoint.Address

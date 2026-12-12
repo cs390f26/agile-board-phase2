@@ -1,20 +1,20 @@
-Agile Board Monolith
+Agile Board Phase 2
 -------------------
-![Tests](https://github.com/cs390f26/agile-board-monolith/actions/workflows/RunPytest.yaml/badge.svg)<br>
-![Tests](https://github.com/cs390f26/agile-board-monolith/actions/workflows/RunRuff.yaml/badge.svg)<br>
+![Tests](https://github.com/cs390f26/agile-board-phase2/actions/workflows/RunPytest.yaml/badge.svg)<br>
+![Lint](https://github.com/cs390f26/agile-board-phase2/actions/workflows/RunRuff.yaml/badge.svg)<br>
 
-This repo contains the specification for a simple agile board task manager that allows a project manager to create and manage tasks and assign them to a team member and view progress on a project. We will deploy this application in a variety of ways using cloud technologies.
+A simple agile board that lets a project manager create tasks, assign them to team members and track progress on a project.
 
-* [Use cases](docs/use-cases.md) - Describes what users will experience with the running system
-* [API](docs/open-api.yaml) - Describes the HTTP contract betwen the web brower (client) and the backend (server).
-* [UI-Mocks](src/agile_board) - This folder contains static HTML/CSS pages for the various views of the system.
-* [Data Model](docs/schema.md) - Describes how data is stored in a SQL table.
-* [Deploy Locally](docs/deploy-local.md) - Describes how to deploy the application locally.
-* [Deploy to Ec2](docs/deploy-ec2.md) - Describes how to deploy the application to an EC2 instance.
-* [Team Workflows](docs/workflows.md) - Describes our GitHub workflows and team strategies for managing with them.
+In this phase the app is deployed on AWS. The pages are served from an S3 bucket, the Flask API runs on EC2 instances in an Auto Scaling group behind an Application Load Balancer, and the data is stored in Amazon RDS PostgreSQL. On a laptop the same code runs with a local static server, Flask and Postgres.
+
+* [Development](docs/development.md) - How to set up and run the pages and the API on your laptop, and how to load or reset data.
+* [Deploy](docs/deploy.md) - How to create and delete the API stack and the website bucket on AWS.
+* [API](docs/open-api.yaml) - Describes the HTTP contract between the web browser (client) and the Flask API (server).
+* [Pages](ui) - The HTML, CSS and JavaScript pages that get uploaded to the S3 bucket.
+* [Team Workflows](docs/workflows.md) - Describes our GitHub workflows and team strategies for managing them.
 
 Contributors
 ------------
 * Jamell Alvarez
-* Anthony Dayoub 
+* Anthony Dayoub
 * William Kerr
