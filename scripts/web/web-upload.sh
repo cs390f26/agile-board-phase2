@@ -3,8 +3,9 @@ set -euo pipefail
 STAGE=${1:-dev}
 case $STAGE in dev|prod) ;; *) echo "Usage: $0 [dev|prod]"; exit 1 ;; esac
 REGION=us-east-1
-ACCOUNT=$(aws sts get-caller-identity --query Account --output text)
-BUCKET=agile-board-web-$STAGE-$ACCOUNT
+NAME_FILE=$(dirname "$0")/bucket-$STAGE.txt
+[ -f "$NAME_FILE" ] || { echo "No $NAME_FILE. Run web-create.sh $STAGE first."; exit 1; }
+BUCKET=$(cat "$NAME_FILE")
 STACK=agile-board-$STAGE
 
 DNS=$(aws cloudformation describe-stacks --stack-name $STACK --region $REGION \

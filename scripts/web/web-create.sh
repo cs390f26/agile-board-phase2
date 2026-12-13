@@ -3,8 +3,13 @@ set -euo pipefail
 STAGE=${1:-dev}
 case $STAGE in dev|prod) ;; *) echo "Usage: $0 [dev|prod]"; exit 1 ;; esac
 REGION=us-east-1
-ACCOUNT=$(aws sts get-caller-identity --query Account --output text)
-BUCKET=agile-board-web-$STAGE-$ACCOUNT
+NAME_FILE=$(dirname "$0")/bucket-$STAGE.txt
+if [ -f "$NAME_FILE" ]; then
+  BUCKET=$(cat "$NAME_FILE")
+else
+  BUCKET=agile-board-web-$STAGE-$(openssl rand -hex 4)
+  echo "$BUCKET" > "$NAME_FILE"
+fi
 
 aws s3api create-bucket --bucket $BUCKET --region $REGION
 
