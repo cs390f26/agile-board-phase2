@@ -5,7 +5,7 @@ After=network.target
 [Service]
 WorkingDirectory=/agile-board
 EnvironmentFile=/agile-board/.env
-ExecStart=/agile-board/.venv/bin/gunicorn 'agile_board.app:create_app()' --chdir /agile-board/src --bind 0.0.0.0:80 --workers 2
+ExecStart=/agile-board/.venv/bin/gunicorn 'agile_board.app:create_app()' --chdir /agile-board/src --bind 0.0.0.0:80 --workers 5
 Restart=always
 RestartSec=3
 
