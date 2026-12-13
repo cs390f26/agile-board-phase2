@@ -11,6 +11,7 @@ In this phase the app is deployed on AWS. The pages are served from an S3 bucket
 * [Deploy](docs/deploy.md) - How to create and delete the API stack and the website bucket on AWS.
 * [API](docs/open-api.yaml) - Describes the HTTP contract between the web browser (client) and the Flask API (server).
 * [Pages](ui) - The HTML, CSS and JavaScript pages that get uploaded to the S3 bucket.
+* [Agile Board AWS architecture](docs/agile-board-aws-architecture.png) - Aws Diagram
 * [Team Workflows](docs/workflows.md) - Describes our GitHub workflows and team strategies for managing them.
 
 Contributors
